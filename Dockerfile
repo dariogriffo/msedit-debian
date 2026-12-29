@@ -7,8 +7,6 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
         debhelper \
-        devscripts \
-        equivs \
         dpkg-dev \
         ca-certificates \
         curl \
@@ -29,8 +27,10 @@ COPY msedit_* /build/
 RUN dpkg-source -x "${DSC}" src
 
 WORKDIR /build/src
+# apt-get build-dep on the unpacked source, not mk-build-deps: devscripts pulls
+# libwww-perl and the openssl perl stack, which sid breaks during transitions.
 RUN apt-get update \
-    && mk-build-deps --install --remove --tool 'apt-get -y --no-install-recommends' debian/control \
+    && apt-get build-dep -y --no-install-recommends ./ \
     && rm -rf /var/lib/apt/lists/*
 
 RUN dpkg-buildpackage -b -us -uc
