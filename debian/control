@@ -1,0 +1,22 @@
+Source: msedit
+Section: editors
+Priority: optional
+Maintainer: Dario Griffo <dariogriffo@gmail.com>
+Build-Depends: debhelper-compat (= 13), ca-certificates, libicu-dev, pkgconf
+Standards-Version: 4.7.0
+Homepage: https://github.com/microsoft/edit
+Vcs-Browser: https://github.com/dariogriffo/msedit-debian
+Rules-Requires-Root: no
+
+Package: msedit
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, ${icu:Depends}
+Description: Simple terminal text editor from Microsoft (Edit)
+ Microsoft Edit is a simple editor for simple needs. It pays homage to the
+ classic MS-DOS Editor, with a modern interface and input controls similar to
+ VS Code: menus (F10), mouse support, find and replace (with regular
+ expressions) and syntax highlighting, for users who don't know modal editors.
+ .
+ The command is msedit (upstream's binary is called edit, which would clash
+ with /usr/bin/edit from mailcap). Find and replace use this release's own
+ ICU library.

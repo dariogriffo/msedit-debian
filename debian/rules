@@ -1,0 +1,60 @@
+#!/usr/bin/make -f
+# Compiles edit from upstream's tag with a pinned stable Rust from rustup
+# (the Dockerfile installs it) and upstream's Cargo.lock, crates from
+# crates.io.
+#
+# edit loads ICU (search and replace) with dlopen(), by a file name fixed at
+# compile time. Like Fedora's msedit, point it at this suite's versioned
+# sonames and versioned symbols (u_errorName_76), and depend on the libicuNN
+# package that ships them: dlopen() is invisible to dh_shlibdeps.
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export CARGO_HOME ?= $(CURDIR)/debian/cargo_home
+export CARGO_TARGET_DIR ?= $(CURDIR)/target
+export PATH := /opt/rust/cargo/bin:$(PATH)
+export RUSTUP_HOME ?= /opt/rust/rustup
+
+DEB_HOST_MULTIARCH ?= $(shell dpkg-architecture -qDEB_HOST_MULTIARCH)
+ICU_MAJOR := $(shell pkgconf --modversion icu-uc | cut -d. -f1)
+ICU_LIBDIR := $(shell pkgconf --variable=libdir icu-uc)
+export EDIT_CFG_ICUUC_SONAME = libicuuc.so.$(ICU_MAJOR)
+export EDIT_CFG_ICUI18N_SONAME = libicui18n.so.$(ICU_MAJOR)
+export EDIT_CFG_ICU_RENAMING_VERSION = $(ICU_MAJOR)
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	@case "$(ICU_MAJOR)" in ''|*[!0-9]*) echo "Cannot read the ICU major version: '$(ICU_MAJOR)'"; exit 1 ;; esac
+	@test -e $(ICU_LIBDIR)/$(EDIT_CFG_ICUUC_SONAME) || { echo "No $(ICU_LIBDIR)/$(EDIT_CFG_ICUUC_SONAME)"; exit 1; }
+	@test -e $(ICU_LIBDIR)/$(EDIT_CFG_ICUI18N_SONAME) || { echo "No $(ICU_LIBDIR)/$(EDIT_CFG_ICUI18N_SONAME)"; exit 1; }
+
+override_dh_auto_build:
+	cargo build --locked --release -p edit
+
+# Upstream's suite builds criterion benchmarks and its dev-dependencies a
+# second time per suite and architecture. Off.
+override_dh_auto_test:
+
+# Installed under the msedit name, as Fedora and Arch do: /usr/bin/edit is
+# mailcap's. No edit alias.
+override_dh_auto_install:
+	install -Dm755 $(CARGO_TARGET_DIR)/release/edit debian/msedit/usr/bin/msedit
+	install -Dm644 assets/edit.svg debian/msedit/usr/share/icons/hicolor/scalable/apps/msedit.svg
+	install -d debian/msedit/usr/share/applications
+	sed -e 's|^Icon=edit$$|Icon=msedit|' -e 's|^Exec=edit %F$$|Exec=msedit %F|' \
+		assets/com.microsoft.edit.desktop > debian/msedit/usr/share/applications/com.microsoft.edit.desktop
+	grep -q '^Exec=msedit %F$$' debian/msedit/usr/share/applications/com.microsoft.edit.desktop
+	grep -q '^Icon=msedit$$' debian/msedit/usr/share/applications/com.microsoft.edit.desktop
+	install -d debian/msedit/usr/share/man/man1
+	sed -e 's|edit |msedit |g' -e 's|EDIT 1|MSEDIT 1|g' -e 's|fBedit|fBmsedit|g' \
+		assets/manpage/edit.1 > debian/msedit/usr/share/man/man1/msedit.1
+
+# The package needs the libicuNN that ships $(EDIT_CFG_ICUUC_SONAME) on this suite.
+override_dh_gencontrol:
+	dh_gencontrol -- -Vicu:Depends="$$(dpkg-query -S $(ICU_LIBDIR)/$(EDIT_CFG_ICUUC_SONAME) | cut -d: -f1)"
+
+override_dh_auto_clean:
+	rm -rf debian/cargo_home target
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
